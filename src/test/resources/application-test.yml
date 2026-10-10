@@ -1,0 +1,12 @@
+# Sin broker en los tests: los contenedores de listeners no arrancan y el
+# monitor de DLQ queda desactivado.
+digitalfix:
+  rabbitmq:
+    consumer:
+      auto-startup: false
+    dlq-monitor:
+      enabled: false
+management:
+  health:
+    rabbit:
+      enabled: false
