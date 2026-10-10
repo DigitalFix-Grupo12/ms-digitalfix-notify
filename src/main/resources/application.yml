@@ -1,0 +1,69 @@
+server:
+  port: 8086
+
+spring:
+  application:
+    name: ms-digitalfix-notify
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+  rabbitmq:
+    addresses: ${RABBITMQ_ADDRESSES:localhost:5672,localhost:5673}
+    username: ${RABBITMQ_USERNAME:digitalfix}
+    password: ${RABBITMQ_PASSWORD:digitalfix}
+    connection-timeout: 3s
+
+# ----------------------------------------------------------------------
+# Topologia RabbitMQ (caso DigitalFix, seccion 8): UNICA fuente de nombres.
+# RabbitTopologyConfig declara a partir de aqui, por cada caso de uso:
+#   cola principal (con x-dead-letter-exchange) + DLQ
+#   binding direct (clave exacta) + binding topic (patron) + binding DLQ
+# ----------------------------------------------------------------------
+digitalfix:
+  rabbitmq:
+    exchanges:
+      direct: cmd.direct
+      topic: cmd.topic
+      dead-letter: cmd.dead.dlx
+    queues:
+      email:
+        name: q.cmd.email
+        dlq: q.cmd.email.dlq
+        direct-key: email.send
+        topic-pattern: "email.*"
+      dispatch:
+        name: q.cmd.dispatch
+        dlq: q.cmd.dispatch.dlq
+        direct-key: dispatch.ticket
+        topic-pattern: "dispatch.#"
+      report:
+        name: q.cmd.report
+        dlq: q.cmd.report.dlq
+        direct-key: report.gen
+        topic-pattern: "report.*"
+    consumer:
+      prefetch: 5              # mensajes sin ACK por consumidor
+      concurrency: 1           # consumidores por cola
+      auto-startup: ${RABBITMQ_LISTENERS_ENABLED:true}
+    retry:
+      max-attempts: 3          # intentos totales ante error recuperable
+      backoff: 2s              # espera base (se duplica en cada intento)
+    dlq-monitor:
+      enabled: true
+      interval-ms: 30000       # cada cuanto se informa la profundidad de las DLQ
+
+  notify:
+    reports-dir: ${REPORTS_DIR:${java.io.tmpdir}/digitalfix-reports}
+    # Solo demo: permite forzar errores enviando "simulateFailure" en el envelope
+    # (TRANSIENT_ONCE | TRANSIENT | FATAL). Desactivar en produccion real.
+    failure-simulation-enabled: ${FAILURE_SIMULATION_ENABLED:true}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+
+logging:
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%15.15t] %-28.28logger{27} : %msg%n"
